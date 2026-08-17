@@ -115,3 +115,7 @@ concurrency/correctness bugs were found and fixed during development
 concurrency, candidate-count bookkeeping desync). `bench/results/`,
 `lmcache_disk/`, and `bench/data_cache/` are gitignored (generated/
 regenerable, not source).
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).
