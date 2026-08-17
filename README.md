@@ -45,6 +45,8 @@ bench/                       Experiment harness and results
                                   Metrics aggregation and log parsing
   plot_rq3_results.py            Publication-style figure generator
   run_matrix_benchmark.py        Server lifecycle + single-cell benchmark runner
+  hardware_bandwidth.py          Standalone VRAM/DRAM/CXL/NVMe transfer-path
+                                  bandwidth benchmark (independent of vLLM/LMCache)
   RQ3_REPRODUCIBILITY.md         Full hardware/software/methodology record
   RQ4_QUOTA_SENSITIVITY.md       Hand-tuned vs. equal-split quota comparison
 
@@ -103,6 +105,10 @@ python3 plot_rq3_results.py results/rq3_rerun
 
 # Isolated micro-benchmark of eviction/lookup overhead
 python3 micro_benchmark_rq5.py
+
+# Raw hardware transfer-path bandwidth (VRAM/DRAM/CXL/NVMe) -- independent
+# of vLLM/LMCache, characterizes the physical hierarchy itself
+python3 hardware_bandwidth.py --size-gib 2 --iters 10
 ```
 
 Full step-by-step methodology, exact commands used for every published
