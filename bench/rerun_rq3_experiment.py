@@ -2,7 +2,7 @@
 """RQ3 aggressor experiment, RECALIBRATED against capacity_probe.py's
 measured throughput knee (a sharp cliff between 4.0 and 4.5 combined
 req/s for RAG+ToolAgent content on this Qwen2.5-1.5B/eager/16k-context/
-DRAM=2GB config on asha -- TTFT P99 jumps 5x, 2.2s -> 11.0s, right at
+DRAM=2GB config on this testbed -- TTFT P99 jumps 5x, 2.2s -> 11.0s, right at
 that boundary, and never recovers above it).
 
 The first aggressor-experiment run (run_aggressor_experiment.py, rag_rps=

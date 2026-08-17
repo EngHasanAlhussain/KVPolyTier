@@ -1,7 +1,7 @@
 """Capacity probe for the RQ3 rerun: finds the real sustainable combined
 throughput of RAG+ToolAgent (the two victim workloads) on this exact
 config (Qwen2.5-1.5B-Instruct, eager mode, up to 16k context, DRAM 2GB /
-CXL 6GB / NVMe, on asha) -- so the rerun's aggressor rate range can be
+CXL 6GB / NVMe, on this testbed) -- so the rerun's aggressor rate range can be
 calibrated against the server's actual compute ceiling instead of a
 guessed base rate.
 
