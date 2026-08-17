@@ -31,6 +31,7 @@ count grows for a larger-memory deployment), not a claim about what the
 current testbed configuration actually holds.
 """
 import gc
+import os
 import random
 import statistics
 import sys
@@ -39,7 +40,8 @@ import tracemalloc
 
 import torch
 
-sys.path.insert(0, "/home/hasan/tiering/cxl_plugin")
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # bench/ -> repo root
+sys.path.insert(0, os.path.join(_REPO_ROOT, "cxl_plugin"))
 
 from lmcache.utils import CacheEngineKey  # noqa: E402
 from lmcache.v1.storage_backend.cache_policy import get_cache_policy  # noqa: E402
@@ -210,7 +212,9 @@ def main():
           f"chunks_fitting_in_real_dram_budget={int(DRAM_BUDGET_BYTES / REAL_CHUNK_BYTES)}")
 
     import json
-    json.dump(rows, open("/home/hasan/tiering/bench/results/rq5_microbenchmark.json", "w"), indent=2)
+    _out_dir = os.path.join(_REPO_ROOT, "bench", "results")
+    os.makedirs(_out_dir, exist_ok=True)  # bench/results/ is gitignored, won't exist on a fresh clone
+    json.dump(rows, open(os.path.join(_out_dir, "rq5_microbenchmark.json"), "w"), indent=2)
 
 
 if __name__ == "__main__":

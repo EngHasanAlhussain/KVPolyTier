@@ -1,7 +1,11 @@
 chunk_size: 256
 local_cpu: true
 max_local_cpu_size: 2.000
-local_disk: "file:///home/hasan/tiering/lmcache_disk/"
+# Relative to the server process's CWD -- run_matrix_benchmark.py's
+# start_server() always launches with cwd=<repo root>, and the README
+# instructs running directly from the repo root too, so this resolves
+# correctly regardless of where the repo is cloned.
+local_disk: "file://./lmcache_disk/"
 max_local_disk_size: 250
 cache_policy: "LFU"
 storage_plugins: ["cxl"]
