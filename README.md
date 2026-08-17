@@ -15,9 +15,9 @@ workload (RAG / ToolAgent / Conversation, via an in-band request marker),
 and each workload gets its own independent LRU/FIFO/LFU eviction ordering
 and a target soft-quota share. Whichever workload is furthest over its
 target share is asked to give something up first, using its own
-configured policy to choose the victim. See
-[`bench/RQ3_REPRODUCIBILITY.md`](bench/RQ3_REPRODUCIBILITY.md) for the
-full mechanism writeup with file/line citations.
+configured policy to choose the victim. The full routing logic lives in
+[`cxl_plugin/partitioned_policy_router.py`](cxl_plugin/partitioned_policy_router.py)
+and [`cxl_plugin/base_eviction_policy.py`](cxl_plugin/base_eviction_policy.py).
 
 ## Repository structure
 
@@ -47,8 +47,6 @@ bench/                       Experiment harness and results
   run_matrix_benchmark.py        Server lifecycle + single-cell benchmark runner
   hardware_bandwidth.py          Standalone VRAM/DRAM/CXL/NVMe transfer-path
                                   bandwidth benchmark (independent of vLLM/LMCache)
-  RQ3_REPRODUCIBILITY.md         Full hardware/software/methodology record
-  RQ4_QUOTA_SENSITIVITY.md       Hand-tuned vs. equal-split quota comparison
 
 serve_with_cxl.py            vllm serve entrypoint wrapper; installs patches
                               before the engine starts
@@ -64,9 +62,7 @@ pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu130
 pip install -r requirements.txt
 ```
 
-See `requirements.txt` for exact pinned versions and
-`bench/RQ3_REPRODUCIBILITY.md` for the full testbed spec (CPU/GPU/DRAM,
-CUDA/kernel versions) results in this repo were produced on.
+See `requirements.txt` for exact pinned versions.
 
 ## Running the server
 
@@ -111,15 +107,11 @@ python3 micro_benchmark_rq5.py
 python3 hardware_bandwidth.py --size-gib 2 --iters 10
 ```
 
-Full step-by-step methodology, exact commands used for every published
-result, and telemetry-parsing details: `bench/RQ3_REPRODUCIBILITY.md`.
-
 ## Status
 
 Research code for an MSc thesis, not production-hardened. Several real
 concurrency/correctness bugs were found and fixed during development
 (disk-tier eviction races, eviction-target deadlocks under high
-concurrency, candidate-count bookkeeping desync) — documented in
-`bench/RQ3_REPRODUCIBILITY.md` as part of the implementation record, not
-hidden. `bench/results/`, `lmcache_disk/`, and `bench/data_cache/` are
-gitignored (generated/regenerable, not source).
+concurrency, candidate-count bookkeeping desync). `bench/results/`,
+`lmcache_disk/`, and `bench/data_cache/` are gitignored (generated/
+regenerable, not source).
