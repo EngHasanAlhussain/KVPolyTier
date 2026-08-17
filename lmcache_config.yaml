@@ -1,0 +1,14 @@
+chunk_size: 256
+local_cpu: true
+max_local_cpu_size: 2.000
+local_disk: "file:///home/hasan/tiering/lmcache_disk/"
+max_local_disk_size: 250
+cache_policy: "LFU"
+storage_plugins: ["cxl"]
+extra_config:
+  storage_plugin.cxl.module_path: "cxl_backend"
+  storage_plugin.cxl.class_name: "CxlBackend"
+  cxl.numa_node: 2
+  cxl.max_cxl_size: 6.000
+  cxl.async_put: false
+  use_odirect: true

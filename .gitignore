@@ -1,0 +1,16 @@
+# Large generated data -- never commit
+lmcache_disk/
+lmcache_disk_control/
+bench/results/
+bench/data_cache/
+
+# Python
+__pycache__/
+*.pyc
+
+# Loose experiment logs at repo root (multi-MB, regenerable)
+*.log
+policy_sweep_summary.txt
+
+# OS/editor cruft
+.DS_Store
