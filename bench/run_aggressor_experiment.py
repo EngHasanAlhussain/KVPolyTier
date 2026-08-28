@@ -62,6 +62,10 @@ SYSTEM_MAP = {
     "global-LRU": ("global", "LRU"),
     "global-FIFO": ("global", "FIFO"),
     "global-LFU": ("global", "LFU"),
+    "global-ARC": ("global", "ARC"),
+    "global-PGDSF": ("global", "PGDSF"),
+    "global-S3FIFO": ("global", "S3FIFO"),
+    "global-MRU": ("global", "MRU"),
     "partitioned": ("partitioned", "partitioned"),
 }
 

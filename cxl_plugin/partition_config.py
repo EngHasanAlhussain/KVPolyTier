@@ -16,17 +16,64 @@ writing this.
 """
 
 # policy_name per (workload, tier). Values are anything lmcache's
-# get_cache_policy() accepts: "LRU", "LFU", "FIFO" (also "MRU", unused here).
+# get_cache_policy() accepts: "LRU", "LFU", "FIFO", "MRU", "PGDSF", "ARC",
+# "S3FIFO".
+#
+# Derived from the single-workload 7-policy sweep (thesis Table 3.1 /
+# tab:tier-behaviour), using run time and NVMe P99 as the primary criterion
+# (DRAM hit rate alone is a known-deceptive proxy -- see the ToolAgent/LRU
+# finding in that table's discussion). One policy per workload, applied
+# uniformly across all three tiers: there is real single-workload evidence
+# to justify *which policy* per workload, but no real evidence to justify
+# *tier-specific* variation within a workload, so the earlier hand-varied
+# per-tier table (LRU/LRU/FIFO for Conversation, etc.) has been replaced
+# rather than kept.
+#
+#   conversation -> FIFO: best DRAM hit (54.9%), fastest run time (956.4s),
+#     and by far the best NVMe P99 (6.02ms vs LRU's 5906.22ms).
+#   rag          -> PGDSF: best DRAM hit (60.4%), low NVMe P99 (9.10ms);
+#     also the one domain-specific policy, built for exactly this
+#     Zipfian-popularity access pattern.
+#   toolagent    -> LFU: near-best run time (1216.4s, vs MRU's 1178.7s),
+#     far higher DRAM retention (83.4% vs MRU's 40.2%) at a comparable
+#     NVMe P99 (9.33ms vs 5.89ms). MRU is marginally faster in isolation
+#     but picking the deliberate worst-case control as the production
+#     policy for a workload with real reuse structure (branching tool-call
+#     prefixes) was judged the less defensible choice; MRU is the single
+#     pre-registered fallback (TIERBENCH_TOOLAGENT_POLICY_OVERRIDE=MRU) if
+#     LFU does not show a TTFT/makespan improvement over the global
+#     baseline.
 POLICY_CONFIG: dict[str, dict[str, str]] = {
-    "conversation": {"DRAM": "LRU", "CXL": "LRU", "NVMe": "FIFO"},
-    "rag":          {"DRAM": "LFU", "CXL": "LFU", "NVMe": "LRU"},
-    "toolagent":    {"DRAM": "LRU", "CXL": "FIFO", "NVMe": "FIFO"},
+    "conversation": {"DRAM": "FIFO", "CXL": "FIFO", "NVMe": "FIFO"},
+    "rag":          {"DRAM": "PGDSF", "CXL": "PGDSF", "NVMe": "PGDSF"},
+    "toolagent":    {"DRAM": "LFU", "CXL": "LFU", "NVMe": "LFU"},
     # Fallback bucket for any chunk that arrives before workload_tag_patch
     # has classified it, or that isn't part of the configured mix at all.
     # LRU is a reasonable default with no special justification beyond
     # "least surprising" -- this bucket should see ~0 traffic in practice.
     "unknown":      {"DRAM": "LRU", "CXL": "LRU", "NVMe": "LRU"},
 }
+
+import os as _os
+
+_toolagent_override = _os.environ.get("TIERBENCH_TOOLAGENT_POLICY_OVERRIDE")
+if _toolagent_override:
+    POLICY_CONFIG["toolagent"] = {
+        "DRAM": _toolagent_override, "CXL": _toolagent_override, "NVMe": _toolagent_override,
+    }
+
+# Mirrors the ToolAgent override above, added to test a data-motivated
+# alternative for Conversation: MRU consistently shows the best or
+# second-best P99 tail latency across every mixed-workload sweep run this
+# project (33/33/33 and 70/30 global baselines), while Conversation's
+# current FIFO assignment was chosen from single-workload run time alone
+# (Table tab:tier-behaviour) and never tested against this specific
+# mixed-workload pattern.
+_conversation_override = _os.environ.get("TIERBENCH_CONVERSATION_POLICY_OVERRIDE")
+if _conversation_override:
+    POLICY_CONFIG["conversation"] = {
+        "DRAM": _conversation_override, "CXL": _conversation_override, "NVMe": _conversation_override,
+    }
 
 # Target resident-share per workload, used only for eviction *preference*
 # (which workload's own policy gets asked to pick a victim when the shared
@@ -48,7 +95,6 @@ QUOTA_FRACTIONS: dict[str, float] = {
     "toolagent": 0.2,
 }
 import json as _json
-import os as _os
 
 _override = _os.environ.get("TIERBENCH_QUOTA_OVERRIDE")
 if _override:
@@ -57,6 +103,12 @@ if _override:
 TIERS = ("DRAM", "CXL", "NVMe")
 WORKLOADS = ("conversation", "rag", "toolagent")
 
+# When set, quota_for() delegates to dynamic_quota.py's live sliding-window
+# estimate instead of the static QUOTA_FRACTIONS constant above. Off by
+# default so every prior static-quota experiment (RQ1-RQ6, all thesis
+# results to date) stays reproducible unchanged.
+_DYNAMIC_QUOTA = _os.environ.get("TIERBENCH_DYNAMIC_QUOTA", "0") == "1"
+
 
 def policy_for(workload: str, tier: str) -> str:
     cfg = POLICY_CONFIG.get(workload, POLICY_CONFIG["unknown"])
@@ -64,4 +116,8 @@ def policy_for(workload: str, tier: str) -> str:
 
 
 def quota_for(workload: str) -> float:
+    if _DYNAMIC_QUOTA:
+        from dynamic_quota import dynamic_quota_for
+
+        return dynamic_quota_for(workload)
     return QUOTA_FRACTIONS.get(workload, 0.0)

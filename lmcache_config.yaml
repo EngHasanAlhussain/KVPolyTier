@@ -3,7 +3,7 @@ local_cpu: true
 max_local_cpu_size: 2.000
 local_disk: "file:///home/hasan/tiering/lmcache_disk/"
 max_local_disk_size: 250
-cache_policy: "LFU"
+cache_policy: "MRU"
 storage_plugins: ["cxl"]
 extra_config:
   storage_plugin.cxl.module_path: "cxl_backend"

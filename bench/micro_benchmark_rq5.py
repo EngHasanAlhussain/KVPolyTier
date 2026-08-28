@@ -48,6 +48,23 @@ from base_eviction_policy import BaseEvictionPolicy  # noqa: E402
 from partition_config import policy_for  # noqa: E402
 from partitioned_policy_router import PartitionedPolicyRouter  # noqa: E402
 import workload_tag_patch  # noqa: E402
+import arc_patch  # noqa: E402,F401
+import pgdsf_patch  # noqa: E402,F401
+import s3fifo_patch  # noqa: E402,F401
+import partition_config  # noqa: E402
+
+# Pin the ORIGINAL, simple per-tier policy assignment (rag=LFU,
+# toolagent=LRU, conversation=LRU) that RQ2/RQ3's real aggressor-load
+# server runs used and this benchmark's own bench_polytier() docstring
+# claims -- partition_config.POLICY_CONFIG's module-level default has
+# since been mutated (for the unrelated dynamic-quota-tracker work) to
+# the seven-policy-*derived* assignment (rag=PGDSF, toolagent=LFU,
+# conversation=FIFO). Without this override, bench_polytier() silently
+# measures PGDSF's own (much slower) note_hit cost for the RAG-tagged
+# 40% of lookups instead of the original assignment's LFU.
+partition_config.POLICY_CONFIG["rag"] = {"DRAM": "LFU", "CXL": "LFU", "NVMe": "LFU"}
+partition_config.POLICY_CONFIG["toolagent"] = {"DRAM": "LRU", "CXL": "LRU", "NVMe": "LRU"}
+partition_config.POLICY_CONFIG["conversation"] = {"DRAM": "LRU", "CXL": "LRU", "NVMe": "LRU"}
 
 REAL_CHUNK_BYTES = 7_340_032  # cross-checked against real tierbench: nbytes= values
 DRAM_BUDGET_GB = 2.0  # the actual RQ3 config
@@ -59,17 +76,29 @@ QUOTA_SPLIT = {"rag": 0.4, "toolagent": 0.4, "conversation": 0.2}  # matches RQ3
 
 
 class FakeResident:
-    """Stand-in for a real MemoryObj/DiskCacheMetadata -- the only
-    attribute either stock or PolyTier's eviction code touches is
-    `.can_evict` (see fifo.py/lru.py/lfu.py's get_evict_candidates, all
+    """Stand-in for a real MemoryObj/DiskCacheMetadata. `.can_evict` is
+    the only attribute stock LRU/FIFO/LFU/MRU or PolyTier's eviction
+    code touches (see fifo.py/lru.py/lfu.py's get_evict_candidates, all
     checked directly before writing this). 98% evictable, 2% pinned,
     matching a realistic small in-flight-request fraction (RQ3 ran at
-    max_concurrency=64 against tens of thousands of resident chunks)."""
+    max_concurrency=64 against tens of thousands of resident chunks).
 
-    __slots__ = ("can_evict",)
+    `.cached_positions` additionally stands in for the real per-chunk
+    max-token-position tensor PGDSFCachePolicy._estimate_cost() reads
+    (metadata.cached_positions on a real MemoryObj/DiskCacheMetadata) --
+    without it, _estimate_cost() falls back to a constant cost=1.0 for
+    every key, which collapses PGDSF's whole resident set onto one
+    identical priority value and forces sortedcontainers.SortedList's
+    remove() into an O(n) same-key linear scan (verified via cProfile:
+    ~9,600 CacheEngineKey.__eq__ calls per remove() at n=20,000) -- a
+    pathology specific to this uniform-cost artifact, not representative
+    of PGDSF against real KV chunks with genuinely varying positions."""
 
-    def __init__(self, can_evict: bool):
+    __slots__ = ("can_evict", "cached_positions")
+
+    def __init__(self, can_evict: bool, cached_positions=None):
         self.can_evict = can_evict
+        self.cached_positions = cached_positions
 
 
 def make_keys(n: int, seed: int) -> list[CacheEngineKey]:
@@ -81,6 +110,14 @@ def make_keys(n: int, seed: int) -> list[CacheEngineKey]:
         )
         for _ in range(n)
     ]
+
+
+def make_cached_positions(rng: random.Random):
+    # A real chunk's max cached token position -- context lengths up to
+    # ~32k tokens across this project's traces (Section on workload
+    # classes), so a wide, high-cardinality range that avoids collapsing
+    # many keys onto the same PGDSF priority value (see FakeResident).
+    return torch.tensor([rng.randint(0, 32_768)])
 
 
 def time_ops(fn, n_trials: int) -> dict:
@@ -109,8 +146,9 @@ def bench_global(policy_name: str, n: int) -> dict:
     impl = get_cache_policy(policy_name)
     shadow = impl.init_mutable_mapping()
     keys = make_keys(n, seed=1)
+    pos_rng = random.Random(4)
     for k in keys:
-        shadow[k] = FakeResident(can_evict=True)
+        shadow[k] = FakeResident(can_evict=True, cached_positions=make_cached_positions(pos_rng))
         impl.update_on_put(k)
     # 2% pinned, scattered
     rng = random.Random(2)
@@ -131,7 +169,7 @@ def bench_global(policy_name: str, n: int) -> dict:
             impl.update_on_force_evict(k)
             newk = CacheEngineKey(model_name="x", world_size=1, worker_id=0,
                                    chunk_hash=random.getrandbits(63), dtype=torch.bfloat16)
-            shadow[newk] = FakeResident(can_evict=True)
+            shadow[newk] = FakeResident(can_evict=True, cached_positions=make_cached_positions(pos_rng))
             impl.update_on_put(newk)
 
     evict_stats = time_ops(evict_and_replace, N_TRIALS)
@@ -190,7 +228,7 @@ def bench_polytier(n: int) -> dict:
 def main():
     rows = []
     for n in SCALES:
-        for policy in ("LRU", "LFU"):
+        for policy in ("LRU", "LFU", "FIFO", "MRU", "ARC", "PGDSF", "S3FIFO"):
             rows.append(bench_global(policy, n))
         rows.append(bench_polytier(n))
 

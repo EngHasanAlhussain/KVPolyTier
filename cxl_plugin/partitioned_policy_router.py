@@ -33,6 +33,8 @@ fix_batched_allocate_patch.py, and LocalDiskBackend's put-time eviction
 loop) act on whatever candidates are returned unconditionally, so this is
 safe, and idempotent if update_on_force_evict *does* also fire afterward.
 """
+import os as _os
+
 from lmcache.logging import init_logger
 
 from base_eviction_policy import BaseEvictionPolicy
@@ -40,6 +42,11 @@ from partition_config import QUOTA_FRACTIONS, WORKLOADS, policy_for, quota_for
 from workload_tag_patch import CHUNK_WORKLOAD_REGISTRY
 
 logger = init_logger(__name__)
+
+# Mirrors partition_config._DYNAMIC_QUOTA's gating; read once here too so
+# the DRAM-only arrival-recording hook below is a no-op (not even an
+# import) unless dynamic quota mode is actually on.
+_DYNAMIC_QUOTA = _os.environ.get("TIERBENCH_DYNAMIC_QUOTA", "0") == "1"
 
 _ALL_BUCKETS = (*WORKLOADS, "unknown")
 
@@ -88,11 +95,40 @@ class PartitionedPolicyRouter:
             resident_obj = self._backend_dict.get(key)
         workload = CHUNK_WORKLOAD_REGISTRY.get(key.chunk_hash, "unknown")
         self._policies[workload].note_put(key, resident_obj)
+        if _DYNAMIC_QUOTA and self.tier == "DRAM":
+            # DRAM-only put counting catches genuinely fresh (cache-miss-
+            # driven) compute -- DRAM is the universal first-write tier
+            # (lookups go DRAM -> CXL -> NVMe; those lower tiers only ever
+            # receive already-known chunks via later promotion/demotion --
+            # see thesis "Write and Insertion Path"), so recording puts
+            # only here (not also in CXL/NVMe) avoids counting one logical
+            # chunk's later tier movements as independent new arrivals.
+            #
+            # Puts alone are NOT enough, though: a smoke test showed this
+            # badly undercounts high-reuse workloads like RAG, whose
+            # Zipfian structure means most of its requests are cache HITS,
+            # not fresh puts, even though its real request volume is equal
+            # to the other classes'. See update_on_hit below for the other
+            # half of the signal.
+            from dynamic_quota import record_arrival
+
+            record_arrival(workload)
 
     def update_on_hit(self, key, cache_dict) -> None:
         del cache_dict  # each sub-policy tracks its own shadow independently
         workload = CHUNK_WORKLOAD_REGISTRY.get(key.chunk_hash, "unknown")
         self._policies[workload].note_hit(key)
+        if _DYNAMIC_QUOTA:
+            # Hits are counted on every tier (not DRAM-only, unlike puts
+            # above): a real access is a real access regardless of which
+            # tier serves it, and restricting this to DRAM would reproduce
+            # the same undercounting bias for any workload currently
+            # living mostly in CXL/NVMe. No double-counting risk here the
+            # way puts have across tiers -- a single lookup generates
+            # exactly one hit, at exactly the one tier that served it.
+            from dynamic_quota import record_arrival
+
+            record_arrival(workload)
 
     def update_on_force_evict(self, key) -> None:
         workload = CHUNK_WORKLOAD_REGISTRY.get(key.chunk_hash, "unknown")

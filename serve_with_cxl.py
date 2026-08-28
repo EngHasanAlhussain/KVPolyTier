@@ -12,6 +12,9 @@ sys.path.insert(0, "/home/hasan/tiering/cxl_plugin")
 import reorder_patch  # noqa: E402,F401
 import fix_batched_allocate_patch  # noqa: E402,F401
 import fix_lfu_patch  # noqa: E402,F401
+import pgdsf_patch  # noqa: E402,F401
+import arc_patch  # noqa: E402,F401
+import s3fifo_patch  # noqa: E402,F401
 import metrics_patch  # noqa: E402,F401
 import queue_time_patch  # noqa: E402,F401
 
