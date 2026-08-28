@@ -1,6 +1,5 @@
 # Exact versions the RQ3/RQ4/RQ5 results in this repo were produced with
-# (Python 3.12.3, Ubuntu 24.04.4, CUDA 12.0 driver / cu130 torch wheel --
-# see bench/RQ3_REPRODUCIBILITY.md for the full hardware/software record).
+# (Python 3.12.3, Ubuntu 24.04.4, CUDA 12.0 driver / cu130 torch wheel).
 #
 # torch is CUDA-built; install it first from the appropriate PyTorch index
 # for your CUDA version, e.g.:

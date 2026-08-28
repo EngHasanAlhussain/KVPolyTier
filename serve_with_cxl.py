@@ -8,7 +8,8 @@ StorageManager, so it's applied here before vllm's own entrypoint runs.
 import os
 import sys
 
-sys.path.insert(0, "/home/hasan/tiering/cxl_plugin")
+_REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(_REPO_ROOT, "cxl_plugin"))
 import reorder_patch  # noqa: E402,F401
 import fix_batched_allocate_patch  # noqa: E402,F401
 import fix_lfu_patch  # noqa: E402,F401

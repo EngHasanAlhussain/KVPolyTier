@@ -1,6 +1,7 @@
 chunk_size: 256
 local_cpu: true
 max_local_cpu_size: 2.0
-local_disk: "file:///home/hasan/tiering/lmcache_disk_control/"
+# Relative to the server process's CWD -- see lmcache_config.yaml for why.
+local_disk: "file://./lmcache_disk_control/"
 max_local_disk_size: 20
 cache_policy: "LRU"
